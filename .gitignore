@@ -10,3 +10,6 @@ egym-ios-mwa-reference/config.xml
 egym-ios-mwa-reference/public/
 .DS_Store
 egym-ios-mwa-reference/BMALogin.json
+# Local RMWA profiles hold a signed member id token: scripts/rmwa-profile.sh writes them. Never commit them.
+*.rmwa-profile.json
+egym-ios-mwa-reference/RMWAProfiles/

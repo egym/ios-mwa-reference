@@ -43,6 +43,40 @@ The app then logs in at Galaxy, gets the member's MWA token from Galaxy, and pas
 
 `BMALogin.json` is git-ignored and holds no password or token. Never commit it. Without it, the app starts with no login screen, exactly as before.
 
+### Run the MWAs as an RMWA partner member (optional, EGYM internal)
+
+A partner app opens the MWAs with a member ID token instead of a BMA login. The RMWA mode does the same on ext-1: you pick a local profile on the start screen, and Workouts and Bioage open as that partner member.
+
+1. Get the shared ext-1 key once. In a clone of egym/mwa-api, run `./scripts/setup-member-id-test-key.sh`. It saves the key to `~/.egym/member-id-jwt/egym-member-id-ext-1.key`.
+2. Write a profile. The script signs a fresh token with the key and writes `egym-ios-mwa-reference/RMWAProfiles/<profile>.rmwa-profile.json`:
+   ```bash
+   scripts/rmwa-profile.sh --profile ext-1-rmwabrand --client-id rmwabrand --gym-location 999 \
+     --member-id <partner member ID> --email <any email> --channel rmwadevelop
+   ```
+   - `--member-id` is the member's ID in the partner system. The script puts it into the token, never into the file as plain text.
+   - `--email` is required: the MWAs wait for an email before they sign in. They check the member by the token, so an `example.com` address works.
+   - `--channel` is the Appflow channel of the MWAs, `reference` by default.
+   - `--ttl` sets how long the token is valid: 1 hour by default, at most 24 hours.
+3. Run the app from Xcode. Debug builds copy the profile files into the app; Release builds leave them out.
+4. On the start screen, pick the profile under "Sample context", then tap "Workouts MWA" or "Bioage MWA". The app sends `clientId`, `gymLocation`, `email`, the token as `memberId`, and the ext-1 mwa-api host as `url`.
+
+When the token has expired, the app opens nothing and asks you to refresh. Run `scripts/rmwa-profile.sh --refresh` to sign new tokens for every profile, then run the app again. The app also lists every file it cannot read, with the reason.
+
+"Sample context" stays the default and works as before. When the BMA login is on, the picker is hidden and the BMA member is used.
+
+The profile files and their folder are git-ignored. A profile file holds a signed token that lets anyone sign in as that member until it expires, so never commit it or share it. The key stays in your home folder and never goes into the repo or the app.
+
+#### Load an MWA from a local dev server
+
+Portals replaces an MWA with a dev server in debug builds when the app starts with a `<Portal name>_SERVER` environment variable. The package names each Portal `egym-mwa-host-<appId>`, so this opens Workouts (`851e0894`) from a dev server and keeps the others on their channel:
+
+```bash
+env 'SIMCTL_CHILD_EGYM-MWA-HOST-851E0894_SERVER=http://localhost:5173' \
+  xcrun simctl launch booted com.alexkolomiytsev.egym-ios-mwa-reference
+```
+
+`PORTAL_SERVER` instead loads every MWA from the dev server; you can also set it in the Xcode scheme under Run, Arguments, Environment Variables. The MWA still gets the selected profile's context.
+
 ### Open one MWA from another (proof of concept)
 
 - Each MWA that `EgymMwa.open` shows gets the `EgymMwaNavigation` plugin and the nine Capacitor plugins that the package carries (Preferences, App, Haptics, Keyboard, Status Bar, Browser, Device, SQLite and the EGYM NFC wallet plugin).

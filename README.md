@@ -45,7 +45,7 @@ The app then logs in at Galaxy, gets the member's MWA token from Galaxy, and pas
 
 ### Run the MWAs as an RMWA partner member (optional, EGYM internal)
 
-A partner app opens the MWAs with a member ID token instead of a BMA login. The RMWA mode does the same on ext-1: you pick a local profile on the start screen, and Workouts and Bioage open as that partner member.
+A partner app opens the MWAs with a member ID token instead of a BMA login. The RMWA mode does the same on ext-1, and on production for a few test members: you pick a local profile on the start screen, and Workouts and Bioage open as that partner member.
 
 1. Get the shared ext-1 key once. In a clone of egym/mwa-api, run `./scripts/setup-member-id-test-key.sh`. It saves the key to `~/.egym/member-id-jwt/egym-member-id-ext-1.key`.
 2. Write a profile. The script signs a fresh token with the key and writes `egym-ios-mwa-reference/RMWAProfiles/<profile>.rmwa-profile.json`:
@@ -55,16 +55,31 @@ A partner app opens the MWAs with a member ID token instead of a BMA login. The 
    ```
    - `--member-id` is the member's ID in the partner system. The script puts it into the token, never into the file as plain text.
    - `--email` is required: the MWAs wait for an email before they sign in. They check the member by the token, so an `example.com` address works.
-   - `--channel` is the Appflow channel of the MWAs, `reference` by default.
+   - `--channel` is the Appflow channel of the MWAs, `reference` by default on ext-1.
    - `--ttl` sets how long the token is valid: 1 hour by default, at most 24 hours.
 3. Run the app from Xcode. Debug builds copy the profile files into the app; Release builds leave them out.
-4. On the start screen, pick the profile under "Sample context", then tap "Workouts MWA" or "Bioage MWA". The app sends `clientId`, `gymLocation`, `email`, the token as `memberId`, and the ext-1 mwa-api host as `url`.
+4. On the start screen, pick the profile under "Sample context", then tap "Workouts MWA" or "Bioage MWA". The app sends `clientId`, `gymLocation`, `email`, the token as `memberId`, and the mwa-api host of the profile's environment as `url`.
 
 When the token has expired, the app opens nothing and asks you to refresh. Run `scripts/rmwa-profile.sh --refresh` to sign new tokens for every profile, then run the app again. The app also lists every file it cannot read, with the reason.
 
 "Sample context" stays the default and works as before. When the BMA login is on, the picker is hidden and the BMA member is used.
 
 The profile files and their folder are git-ignored. A profile file holds a signed token that lets anyone sign in as that member until it expires, so never commit it or share it. The key stays in your home folder and never goes into the repo or the app.
+
+#### Production profiles
+
+Production works the same way, with its own key and its own test members. The MWAs then reach real production services, not a test system, so the app marks a production profile in orange.
+
+1. Get the production key with `./scripts/setup-member-id-test-key.sh --production` in egym/mwa-api. It saves the key to `~/.egym/member-id-jwt/egym-member-id-prod.key`.
+2. Find the test members in egym/mwa-api (private), in `deployment/helm-chart/values-prod-co-prod.yaml` under `general.vars.passwordlessJwt.egymKey.members`. Each entry has an `issuer`, which is the client id, a `partnerLocationId` and a `memberId`. Never copy these values into this repo.
+3. Write the profile with `--environment production` and the partner's production channel, which is `<client id>production`:
+   ```bash
+   scripts/rmwa-profile.sh --environment production --profile production-<client id> --client-id <issuer> \
+     --gym-location <partnerLocationId> --member-id <memberId> --email <any email> --channel <client id>production
+   ```
+   The script prints a warning, and `--refresh` signs each profile with the key of its own environment.
+
+The accounts of these test members link without the emailed code: any code is accepted. Production accepts the key only after egym/mwa-api#980 is released to production.
 
 #### Load an MWA from a local dev server
 

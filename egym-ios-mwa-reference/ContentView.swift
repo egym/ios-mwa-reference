@@ -81,7 +81,10 @@ struct ContentView: View {
 
       Group {
         if let profile = selectedProfile {
-          Text("\(profile.clientId), location \(profile.gymLocation), channel \(profile.channel)")
+          Text("\(profile.environment): \(profile.clientId), location \(profile.gymLocation), channel \(profile.channel)")
+          if profile.environment == "production" {
+            Text("Production: the MWAs reach real production services").foregroundStyle(.orange)
+          }
           if profile.tokenExpiry > Date() {
             Text("Token valid until \(profile.tokenExpiry.formatted(date: .omitted, time: .shortened))")
           } else {

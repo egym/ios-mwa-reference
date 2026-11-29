@@ -5,7 +5,10 @@ import Foundation
 struct RMWAProfile: Identifiable {
     static let fileSuffix = ".rmwa-profile.json"
     /// The mwa-api host of each supported environment. The MWA adds the path `/mwa/api`.
-    static let mwaApiHosts = ["ext-1": "https://mwa-api.ext-1.test.co.egym.coffee"]
+    static let mwaApiHosts = [
+        "ext-1": "https://mwa-api.ext-1.test.co.egym.coffee",
+        "production": "https://mwa-api.int.api.egym.com",
+    ]
 
     let profileId: String
     let environment: String
@@ -54,7 +57,7 @@ enum RMWAProfileError: LocalizedError {
              unknown.isEmpty ? nil : "unknown fields: \(unknown.joined(separator: ", "))"]
                 .compactMap { $0 }.joined(separator: "; ")
         case .unsupportedVersion: "version must be 1"
-        case let .unsupportedEnvironment(environment): "environment \(environment) is not supported, only ext-1"
+        case let .unsupportedEnvironment(environment): "environment \(environment) is not supported, only ext-1 and production"
         case let .blank(field): "\(field) is blank"
         case .fileName: "profileId does not match the file name"
         case .notASignedToken: "memberId is not a signed token with an expiry"

@@ -49,7 +49,7 @@ openssl pkey -in "$TMP/key.pem" -pubout -out "$TMP/public.pem"
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$TMP/ec.pem" 2>/dev/null
 
 file="$TMP/out/ext-1-test.rmwa-profile.json"
-output="$(run --profile ext-1-test --client-id rmwabrand --gym-location 999 --member-id 12345 --channel rmwadevelop)"
+output="$(run --profile ext-1-test --client-id rmwabrand --gym-location 999 --member-id 12345 --email member@example.com --channel rmwadevelop)"
 
 [[ -f "$file" ]] || fail "writes <out>/<profile>.rmwa-profile.json"
 [[ "$(ls -l "$file" | cut -c 1-10)" == "-rw-------" ]] || fail "the profile file is readable by its owner only"
@@ -64,6 +64,7 @@ cat >"$TMP/expected.json" <<'EOF'
   "context": {
     "clientId": "rmwabrand",
     "gymLocation": "999",
+    "email": "member@example.com",
     "memberId": "TOKEN"
   }
 }
@@ -78,18 +79,19 @@ exp="$(claim exp <<<"$payload")"
 (( exp - iat == 3600 )) || fail "the token is valid for 1 hour by default (got $(( exp - iat ))s)"
 (( iat <= $(date +%s) && iat >= $(date +%s) - 60 )) || fail "iat is now"
 
-run --profile ext-1-test --client-id rmwabrand --gym-location 999 --member-id 12345 --ttl 30m >/dev/null
+run --profile ext-1-test --client-id rmwabrand --gym-location 999 --member-id 12345 --email member@example.com --ttl 30m >/dev/null
 payload="$(payload_of "$file")"
 (( $(claim exp <<<"$payload") - $(claim iat <<<"$payload") == 1800 )) || fail "--ttl 30m gives 30 minutes"
 grep -q '"channel": "reference",' "$file" || fail "the channel is reference by default"
 
-run --profile ext-1-other --client-id basicfit --gym-location 999 --member-id 67890 --channel basicfitdevelop >/dev/null
+run --profile ext-1-other --client-id basicfit --gym-location 999 --member-id 67890 --email other@example.com --channel basicfitdevelop >/dev/null
 before="$(token_of "$TMP/out/ext-1-other.rmwa-profile.json")"
 sleep 1
 run --refresh >/dev/null || fail "--refresh succeeds"
 [[ "$(token_of "$TMP/out/ext-1-other.rmwa-profile.json")" != "$before" ]] || fail "--refresh signs a new token"
 [[ "$(payload_of "$TMP/out/ext-1-other.rmwa-profile.json" | claim sub)" == "67890" ]] || fail "--refresh keeps the member id"
 grep -q '"channel": "basicfitdevelop",' "$TMP/out/ext-1-other.rmwa-profile.json" || fail "--refresh keeps the channel"
+grep -q '"email": "other@example.com",' "$TMP/out/ext-1-other.rmwa-profile.json" || fail "--refresh keeps the email"
 verifies "$TMP/out/ext-1-other.rmwa-profile.json" || fail "--refresh signs with the key"
 
 rejects() {
@@ -102,12 +104,14 @@ rejects() {
   rm -rf "$TMP/rejected"
 }
 
-valid=(--client-id rmwabrand --gym-location 999 --member-id 12345)
+valid=(--client-id rmwabrand --gym-location 999 --member-id 12345 --email member@example.com)
 rejects "a missing key" --key "$TMP/missing.pem" --profile p "${valid[@]}"
 rejects "a non-RSA key" --key "$TMP/ec.pem" --profile p "${valid[@]}"
 rejects "a profile id with a path" --key "$TMP/key.pem" --profile ../p "${valid[@]}"
-rejects "a quote in a value" --key "$TMP/key.pem" --profile p --client-id 'a"b' --gym-location 999 --member-id 12345
-rejects "a missing member id" --key "$TMP/key.pem" --profile p --client-id rmwabrand --gym-location 999
+rejects "a quote in a value" --key "$TMP/key.pem" --profile p --client-id 'a"b' --gym-location 999 --member-id 12345 --email member@example.com
+rejects "a missing email" --key "$TMP/key.pem" --profile p --client-id rmwabrand --gym-location 999 --member-id 12345
+rejects "an email without @" --key "$TMP/key.pem" --profile p --client-id rmwabrand --gym-location 999 --member-id 12345 --email member
+rejects "a missing member id" --key "$TMP/key.pem" --profile p --client-id rmwabrand --gym-location 999 --email member@example.com
 rejects "a lifetime over 24h" --key "$TMP/key.pem" --profile p "${valid[@]}" --ttl 25h
 rejects "an unknown option" --key "$TMP/key.pem" --profile p "${valid[@]}" --sub 1
 rejects "--refresh without profile files" --key "$TMP/key.pem" --refresh

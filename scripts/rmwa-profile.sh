@@ -14,10 +14,11 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 usage() {
   cat <<EOF
 Usage:
-  scripts/rmwa-profile.sh --profile <id> --client-id <id> --gym-location <id> --member-id <id> [options]
+  scripts/rmwa-profile.sh --profile <id> --client-id <id> --gym-location <id> --member-id <id> --email <address> [options]
   scripts/rmwa-profile.sh --refresh [options]
 
 Signs a fresh ext-1 member id token and writes <out>/<profile>${SUFFIX}.
+--email is the member's email, which the MWAs show and sign in with next to the token.
 --refresh signs a fresh token for every profile file in <out>.
 
 Options:
@@ -69,7 +70,7 @@ sign_token() {
 }
 
 write_profile() {
-  local profile="$1" channel="$2" client_id="$3" gym_location="$4" member_id="$5" token tmp
+  local profile="$1" channel="$2" client_id="$3" gym_location="$4" email="$5" member_id="$6" token tmp
   token="$(sign_token "$member_id")"
   tmp="$(mktemp "${out}/.rmwa-profile.XXXXXX")"
   cat >"$tmp" <<EOF
@@ -81,6 +82,7 @@ write_profile() {
   "context": {
     "clientId": "${client_id}",
     "gymLocation": "${gym_location}",
+    "email": "${email}",
     "memberId": "${token}"
   }
 }
@@ -95,7 +97,7 @@ field() {
 }
 
 refresh_all() {
-  local file found=0 profile channel client_id gym_location token member_id value
+  local file found=0 profile channel client_id gym_location email token member_id value
   for file in "${out}"/*"${SUFFIX}"; do
     [[ -e "$file" ]] || continue
     found=1
@@ -103,29 +105,31 @@ refresh_all() {
     channel="$(field channel "$file")"
     client_id="$(field clientId "$file")"
     gym_location="$(field gymLocation "$file")"
+    email="$(field email "$file")"
     token="$(field memberId "$file")"
     member_id="$(printf '%s' "$token" | cut -d . -f 2 | b64url_decode | sed -n 's/.*"sub":"\([^"]*\)".*/\1/p')"
-    for value in "$profile" "$channel" "$client_id" "$gym_location" "$member_id"; do
+    for value in "$profile" "$channel" "$client_id" "$gym_location" "$email" "$member_id"; do
       [[ -n "$value" ]] || die "cannot read ${file}; write it again with --profile and the other options"
     done
-    write_profile "$profile" "$channel" "$client_id" "$gym_location" "$member_id"
+    write_profile "$profile" "$channel" "$client_id" "$gym_location" "$email" "$member_id"
   done
   (( found )) || die "no *${SUFFIX} file in ${out}; write one with --profile first"
 }
 
-profile="" client_id="" gym_location="" member_id="" channel="reference" ttl="1h" refresh=0
+profile="" client_id="" gym_location="" member_id="" email="" channel="reference" ttl="1h" refresh=0
 key="${EGYM_MEMBER_ID_KEY:-$DEFAULT_KEY}"
 out="${ROOT}/${DEFAULT_OUT_DIR}"
 
 while (( $# )); do
   case "$1" in
-    --profile | --client-id | --gym-location | --member-id | --channel | --ttl | --key | --out)
+    --profile | --client-id | --gym-location | --member-id | --email | --channel | --ttl | --key | --out)
       (( $# >= 2 )) || die "$1 needs a value"
       case "$1" in
         --profile) profile="$2" ;;
         --client-id) client_id="$2" ;;
         --gym-location) gym_location="$2" ;;
         --member-id) member_id="$2" ;;
+        --email) email="$2" ;;
         --channel) channel="$2" ;;
         --ttl) ttl="$2" ;;
         --key) key="$2" ;;
@@ -147,11 +151,12 @@ openssl rsa -in "$key" -passin pass: -check -noout >/dev/null 2>&1 </dev/null ||
 if (( ! refresh )); then
   [[ "$profile" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] ||
     die "--profile must start with a letter or digit and use only letters, digits and . _ -"
-  [[ -n "$client_id" && -n "$gym_location" && -n "$member_id" ]] ||
-    die "--client-id, --gym-location and --member-id are required"
+  [[ -n "$client_id" && -n "$gym_location" && -n "$member_id" && -n "$email" ]] ||
+    die "--client-id, --gym-location, --member-id and --email are required"
   check_value --client-id "$client_id"
   check_value --gym-location "$gym_location"
   check_value --member-id "$member_id"
+  [[ "$email" =~ ^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$ ]] || die "--email must be an email address (got '$email')"
   check_value --channel "$channel"
 fi
 
@@ -161,5 +166,5 @@ if (( refresh )); then
   refresh_all
 else
   mkdir -p "$out"
-  write_profile "$profile" "$channel" "$client_id" "$gym_location" "$member_id"
+  write_profile "$profile" "$channel" "$client_id" "$gym_location" "$email" "$member_id"
 fi
